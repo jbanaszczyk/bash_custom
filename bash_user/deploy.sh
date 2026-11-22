@@ -12,9 +12,9 @@ FILES=(
 )
 
 usage() {
-    printf 'Usage: %s [-u user] [-f extra_file] host1 [host2 ...]\n' "$(basename "$0")" >&2
-    printf '  -u user: deploy to ~user on the target host via sudo -u (default: $USER)\n' >&2
+    printf 'Usage: %s [-f extra_file] {host1 [host2 ...] | -o filename}\n' "$(basename "$0")" >&2
     printf '  -f can be used multiple times, e.g.: -f dedup_history.sh\n' >&2
+    printf '  -o filename: create filename.tar.gz in the current directory\n' >&2
     exit 1
 }
 
@@ -24,9 +24,8 @@ validate_files() {
     done
 }
 
-# Extract stdin into ~deploy_user, chmod +x the *.sh files; ~user is expanded by the shell that runs it
 build_extract_cmd() {
-    extract_cmd="cd ~$deploy_user && tar xzf -"
+    extract_cmd='cd && tar xzf -'
     for f in "${all_files[@]}"; do
         if [[ "$f" == *.sh ]]; then extract_cmd+=" && chmod +x ${f##*/}"; fi
     done
@@ -39,44 +38,51 @@ stream_archive() {
 }
 
 deploy_local() {
-    if [[ "$deploy_user" == "$USER" ]]; then
-        stream_archive | bash -c "$extract_cmd"
-    else
-        stream_archive | sudo -u "$deploy_user" bash -c "$extract_cmd"
-    fi
+    stream_archive | bash -c "$extract_cmd"
 }
 
 deploy_remote() {
-    local host="$1" tmp
-    if [[ "$deploy_user" == "$USER" ]]; then
-        stream_archive | ssh "$USER@$host" "$extract_cmd"
-    else
-        # Two steps: upload to a temp file, then extract with ssh -t (sudo needs a terminal for the password)
-        tmp=$(stream_archive | ssh "$USER@$host" 'f=$(mktemp) && cat > "$f" && echo "$f"')
-        ssh -t "$USER@$host" "sudo -u $deploy_user bash -c '$extract_cmd' < $tmp; rc=\$?; rm -f $tmp; exit \$rc"
-    fi
+    stream_archive | ssh "$USER@$1" "$extract_cmd"
 }
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 extra_files=()
-deploy_user="$USER"
+output=
 
-while getopts ":u:f:" opt; do
+while getopts ":f:o:" opt; do
     case "$opt" in
-        u) deploy_user="$OPTARG" ;;
         f) extra_files+=("$OPTARG") ;;
+        o) [[ -n "$OPTARG" ]] || usage; output="$OPTARG" ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
-(( $# > 0 )) || usage
 
 all_files=("${FILES[@]}" "${extra_files[@]}")
+if [[ -f "$script_dir/.hostname.aliases" ]]; then
+    add_hostname_aliases=true
+    for file in "${extra_files[@]}"; do
+        if [[ "$file" == .hostname.aliases ]]; then
+            add_hostname_aliases=false
+            break
+        fi
+    done
+    if "$add_hostname_aliases"; then all_files+=(.hostname.aliases); fi
+fi
+
+if [[ -n "$output" ]]; then
+    (( $# == 0 )) || usage
+    validate_files
+    stream_archive > "$output.tar.gz"
+    exit 0
+fi
+
+(( $# > 0 )) || usage
 validate_files
 build_extract_cmd
 
 for host in "$@"; do
-    printf '[%s] -> ~%s\n' "$host" "$deploy_user"
+    printf '[%s] -> ~%s\n' "$host" "$USER"
     if [[ "$host" == "." ]]; then deploy_local; else deploy_remote "$host"; fi
     printf '[%s] OK (%d files)\n' "$host" "${#all_files[@]}"
 done

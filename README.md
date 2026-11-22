@@ -45,18 +45,25 @@ exec bash                                      # restart bash
 Update after changes in the repo:
 
 ```bash
-cd bash_user && ./deploy.sh . host1 host2      # default files only
+cd bash_user && ./deploy.sh . host1 host2
 exec bash
 ```
 
-Other variants:
+Both deploy scripts automatically include `.hostname.aliases` from their own directory and
+`.hostname_aliases` from the repository root when those files exist. Use repeatable
+`-f extra_file` to include additional files from the script’s directory.
 
 ```bash
 # root config: local + remote, requires sudo
 cd bash_root && ./deploy_root.sh -f dedup_history.sh . host1
+```
 
-# user config for the jenkins account on two hosts, requires sudo
-cd bash_user && ./deploy.sh -u jenkins . host1
+Use `-o filename` in place of the host list to create `filename.tar.gz` in the current
+directory for manual transfer. Run these examples from the repository root.
+
+```bash
+bash_user/deploy.sh -f dedup_history.sh -o user-config
+bash_root/deploy_root.sh -o root-config
 ```
 
 ## History deduplication

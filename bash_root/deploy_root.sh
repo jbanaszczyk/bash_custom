@@ -12,8 +12,9 @@ FILES=(
 )
 
 usage() {
-    printf 'Usage: %s [-f extra_file] host1 [host2 ...]\n' "$(basename "$0")" >&2
+    printf 'Usage: %s [-f extra_file] {host1 [host2 ...] | -o filename}\n' "$(basename "$0")" >&2
     printf '  -f can be used multiple times, e.g.: -f dedup_history.sh\n' >&2
+    printf '  -o filename: create filename.tar.gz in the current directory\n' >&2
     exit 1
 }
 
@@ -53,19 +54,39 @@ deploy_remote() {
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 extra_files=()
+output=
 
-while getopts ":f:" opt; do
+while getopts ":f:o:" opt; do
     case "$opt" in
         f) extra_files+=("$OPTARG") ;;
+        o) [[ -n "$OPTARG" ]] || usage; output="$OPTARG" ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
-(( $# > 0 )) || usage
 
 all_files=("${FILES[@]}" "${extra_files[@]}")
 chmod_cmd=""
 
+if [[ -f "$script_dir/.hostname.aliases" ]]; then
+    add_hostname_aliases=true
+    for file in "${extra_files[@]}"; do
+        if [[ "$file" == .hostname.aliases ]]; then
+            add_hostname_aliases=false
+            break
+        fi
+    done
+    if "$add_hostname_aliases"; then all_files+=(.hostname.aliases); fi
+fi
+
+if [[ -n "$output" ]]; then
+    (( $# == 0 )) || usage
+    validate_files
+    stream_archive > "$output.tar.gz"
+    exit 0
+fi
+
+(( $# > 0 )) || usage
 validate_files
 build_chmod_cmd
 
