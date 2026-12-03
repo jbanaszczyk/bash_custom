@@ -3,9 +3,6 @@
 HISTCONTROL=ignorespace:erasedups
 HISTSIZE=100000        # history worth searching with Ctrl+R
 HISTFILESIZE=200000    # works only without the stock HISTFILESIZE=2000 line in ~/.bashrc (it truncates the file)
-# On exit write the in-memory (deduplicated) history instead of appending to the file
-# Skipped for `bash -i -c` (IDE / tool env probes): it does not load history, the trap would empty the file
-[[ -z $BASH_EXECUTION_STRING ]] && trap 'history -w; unset HISTFILE' EXIT
 export LESS="-NRiFX"
 PROJECT_DIR="$HOME"    # target of ~~ - override in ~/.bashrc, after the .bash_custom line
 RM_TRASH=0             # 1: rm moves to the trash (gio trash) - real delete: del
@@ -34,4 +31,12 @@ if [ -f ~/.fzf.bash ]; then
     . ~/.fzf.bash                        # git install: adds ~/.fzf/bin to PATH, runs fzf --bash
 elif command -v fzf >/dev/null; then
     eval "$(fzf --bash 2>/dev/null)"     # apt install (silent on fzf < 0.48)
+fi
+
+# Skip interactive command probes, which do not load the history file.
+if [[ $- == *i* && -z $BASH_EXECUTION_STRING ]]; then
+    shopt -s histappend
+    # Keep the prompt builder first so it sees the last command's exit status.
+    PROMPT_COMMAND+=${PROMPT_COMMAND:+$'\n'}'builtin history -a'
+    trap 'builtin history -w && unset HISTFILE' EXIT
 fi

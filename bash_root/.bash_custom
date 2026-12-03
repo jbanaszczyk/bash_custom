@@ -1,9 +1,6 @@
 # Sourced from /root/.bashrc - overwritten by deploy_root.sh; per-host settings go to /root/.bashrc
 
 HISTCONTROL=ignorespace:erasedups
-# On exit write the in-memory (deduplicated) history instead of appending to the file
-# Skipped for `bash -i -c` (IDE / tool env probes): it does not load history, the trap would empty the file
-[[ -z $BASH_EXECUTION_STRING ]] && trap 'history -w; unset HISTFILE' EXIT
 export LESS="-NRiFX"
 shopt -s autocd
 
@@ -13,4 +10,12 @@ fi
 
 if [ -f ~/.bash_functions ]; then
     . ~/.bash_functions
+fi
+
+# Skip interactive command probes, which do not load the history file.
+if [[ $- == *i* && -z $BASH_EXECUTION_STRING ]]; then
+    shopt -s histappend
+    # Keep the prompt builder first so it sees the last command's exit status.
+    PROMPT_COMMAND+=${PROMPT_COMMAND:+$'\n'}'builtin history -a'
+    trap 'builtin history -w && unset HISTFILE' EXIT
 fi

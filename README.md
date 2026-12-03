@@ -68,21 +68,17 @@ bash_root/deploy_root.sh -o root-config
 
 ## History deduplication
 
-`HISTCONTROL=erasedups` is set in `.bash_custom` - a repeated command removes its older copies
-from the in-memory history. By default bash only *appends* new commands to `~/.bash_history` on exit,
-so the file would keep the old copies. `.bash_custom` therefore sets an EXIT trap:
+`HISTCONTROL=ignorespace:erasedups` keeps commands starting with a space out of history
+and removes older copies of a repeated command from the current shell's history.
 
-```bash
-[[ -z $BASH_EXECUTION_STRING ]] && trap 'history -w; unset HISTFILE' EXIT
-```
+Before each prompt, `history -a` appends new entries to `~/.bash_history`. If closing an SSH
+window ends the shell before its EXIT trap runs, entries saved at previous prompts survive.
+A command still running when the connection drops may be lost. Copies of repeated commands
+can remain in the file until an orderly exit.
 
-On exit the file is rewritten from the in-memory history (already deduplicated); `unset HISTFILE`
-stops bash from appending the session again afterwards. Consequences:
-
-- with several terminals open, the last one to exit wins - commands from the others can be lost
-- killed sessions (closed window with ssh, SIGKILL) save nothing
-- `exec bash` does not run the trap; it appends the session (a few duplicates, removed when the command is used again)
-- `bash -i -c ...` (IDEs and tools reading the shell environment) does not load history, so the trap is not set there - otherwise it would empty the file
+On orderly exit, `history -w` rewrites the file from the current shell's deduplicated history.
+With multiple terminals open, this rewrite can still discard entries from other sessions.
+Both hooks are skipped for `bash -i -c ...` environment probes.
 
 For history accumulated before this setting, run `dedup_history.sh` once during the initial deploy.
 
